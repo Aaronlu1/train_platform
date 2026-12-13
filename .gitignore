@@ -1,0 +1,18 @@
+# 不进版本库的东西
+
+# Python 的缓存（ipc.py 之类跑一次就长出来）
+__pycache__/
+*.pyc
+
+# 大件与产物：镜像 / 数据集 / 模型 / 训练输出
+cache/
+experiments/
+
+# 跑仿真与判据时的中间产物（默认落在 /tmp，这里兜住漏网的）
+*.log
+*.mp4
+*.csv
+
+# ⛔ 密钥 —— 和 agent_platform 第 4 条硬约束同一条
+*.key
+.env

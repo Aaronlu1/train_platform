@@ -1,0 +1,54 @@
+# M1 · 仿真用的 robotd 参数（**宿主机** · 只在 `robotd --sim` 和宿主机调试里用）
+#
+# ⛔ **不要装到任何板子上**。板上那份是 `/etc/robot/robotd.toml`，它的规矩是
+#    "install.sh 只拷一次、永不覆盖" —— 所以在这份里"取消注释"是个安全的动作，
+#    在那份里等于把这块板子**永久冻结在某个值上**，而 release 还在往前走。
+#
+# 🔁 理由、判据、以及这份里每个数的来历：`docs/M1-SimIo-设计.md` §3.5 / §9
+
+[platform]
+# ⭐ **必须是这一行**，而且必须是 `microduck` 而不是它的默认值 `open_microduck`。
+#
+# 🧪 我们手上这个 `walk.onnx` 是在 **XL330 模型**上训出来的（`~/work/train.log` 那次），
+#    而 `[policy].gain` 是"unset 跟随 variant"：MicroDuck **200** / OpenMicroDuck **6**。
+#    对端的增益缩放是 `kp / 200`（`body_server.py` 的 `_apply_torque`）⇒
+#    拿 HD1910 的 **6** 过去 = **3% 增益**，鸭子会变成一只软脚鸭。
+#
+# ⚠️ 而且它的**症状会骗人**：看起来像"策略坏了"，不像"配置错了"。
+#    这就是 `microduck/CLAUDE.md` 那句"增益值不可混用"的另一副面孔。
+variant = "microduck"
+
+[policy]
+enabled = true
+# walk 模式：只加载腿那条策略。roller 那一支是另一套默认值，这轮不碰。
+mode = "walk"
+
+# ⭐ 指向**我们自己的** ONNX（训练产物），而不是 release 目录里的默认值 ——
+#    `deploy/robotd.toml` 的原话：*"Point one at your own .onnx to try a build without
+#    cutting a release — the loop anyone iterating on gait runs."* 这正是我们在干的事。
+#
+# ⚠️ robotd 会在**加载那一刻**核对形状：必须 `[1,61] -> [1,14]`，
+#    不合当场拒绝（原话："observation width is 51, expected 61"）。
+#    ⇒ 这一行同时充当"我们的 ONNX 契约对不对"的判据（设计 §9.0）。
+walk = "/home/k/work/walk.onnx"
+
+# ⭐ 这两个**必须有**，而且理由是这一轮才发现的：
+# `body_server` 是**从 SIT 起**的（一只折在地上的鸭子），而 robotd 的启动路径在
+# "发现自己正坐着"的时候，是**用 sitstand 那条网络起身**的
+# （`main.rs` 的 `seated_boot` 分支，原话：*"the ramp is for a robot that is roughly
+# standing"*）。没有 sitstand，它就会拿那条**线性 ramp 去拖腿** —— 那不是起身，是拖。
+#
+# 用仓库自带的那份 alpha 集：它们是 **XL330 训的**，和上面 gain 200 属同一支。
+stand = "/home/k/microduck/policies/alpha_stand.onnx"
+sitstand = "/home/k/microduck/policies/alpha_sitstand.onnx"
+
+# 这三个我们确实没有，显式关掉。`"none"` 是仓库自己的约定
+# （`deploy/robotd.toml`："The literal `none` disables an optional slot outright"）。
+ground_pick = "none"
+kick_left = "none"
+kick_right = "none"
+roulade = "none"
+
+# 显式写出来（默认会跟着 variant 解析成 200）。
+# ⭐ 写出来的理由：**这个数是这条仿真的一个判据**，不是可以随版本悄悄漂移的默认值。
+gain = 200
