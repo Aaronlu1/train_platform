@@ -1,4 +1,4 @@
-# train_platfrom —— 平台侧的编排
+# train_platform —— 平台侧的编排
 #
 # ⛔ 它不是第四个机器人工程（见 docs/训练平台-方案.md §0 与 cmemory/00-index.md）。
 #
@@ -6,13 +6,14 @@
 #    （radxa_platform / agent_platform）；`check` 的形状也照抄 agent_platform 的：
 #    **一个目标一段，任何一个红了整体就红**（Makefile 的语义，不用自己写判据）。
 
-.PHONY: help check scripts docs refs quotes sil clean
+.PHONY: help check scripts docs refs quotes sil neg clean
 
 help:  ## 显示所有命令
 	@echo "  ⭐ 开工自检："
 	@echo "    make check    全部检查：脚本语法 + 三段文档体检（本仓库的 CI 那一套）"
 	@echo "  ⭐ 判据（要真跑东西的那种）："
 	@echo "    make sil      M1 软件在环：真 robotd 对着 MuJoCo 里的躯体，三条判据带退出码（约 30 秒）"
+	@echo "    make neg      负向验证：拿坏样本把每条判据走一遍红→绿（⚠️ 会临时改工作区）"
 	@echo "  ─── 下面几条是 check 的拆件，平时不用单独敲 ───"
 	@echo "    make scripts  脚本语法（shell + python）"
 	@echo "    make docs     文档体检：索引 / 链接指向的文件真的存在吗"
@@ -60,3 +61,12 @@ sil:  ## M1 判据：软件在环（真 robotd + MuJoCo 里的躯体）
 clean:  ## 清缓存产物（不碰 cache/ 里的大件）
 	@find . -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null || true
 	@echo "  清完了"
+
+# ⭐ 负向验证 —— 上游那条规矩的落点：「判据写完要对着坏的那版跑一次」，
+#    外加本工程那一面：**红要验，绿也要验**（🧪 check-docs 第一版打印✅却退1）。
+# ⚠️ **它不在 `check` 里**：它会**临时改工作区**（塞坏样本再还原），
+#    而 `check` 那条路必须只读、可重复、随时能跑。⇒ 单独一条。
+# ⚠️ 还原用的是 cp 备份，⛔ **不是 `git checkout`** —— 工作区里常有未提交的改动，
+#    `git checkout` 会把它们一起冲掉（那件事在 neg-verify.sh 的注释里写着）。
+neg:  ## 负向验证：拿坏样本把每条判据走一遍红→绿
+	@sh tools/neg-verify.sh

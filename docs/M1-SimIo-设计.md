@@ -384,7 +384,7 @@ cd ~/microduck && cargo build -p robotd          # ① 9.08 秒编过
 
 export ORT_DYLIB_PATH=~/work/microduck_rl/.venv/lib/python3.12/site-packages/onnxruntime/capi/libonnxruntime.so.1.24.4
 ./target/debug/robotd --fake \
-  --params ~/train_platfrom/bodies/microduck/sim-robotd.toml --socket /tmp/robotd.sim.sock
+  --params ~/train_platform/bodies/microduck/sim-robotd.toml --socket /tmp/robotd.sim.sock
 ```
 
 | 验什么 | 结果 | 证据 |
@@ -416,7 +416,7 @@ export ORT_DYLIB_PATH=~/work/microduck_rl/.venv/lib/python3.12/site-packages/onn
 ### 9.2 端到端 —— ✅ **2026-12-13 已实测，三条判据全过（退出码 0）**
 
 ```bash
-bash ~/train_platfrom/bridge/run-sil.sh        # 一条命令，三条判据，退出码 0/1
+bash ~/train_platform/bridge/run-sil.sh        # 一条命令，三条判据，退出码 0/1
 ```
 
 它做的就是下面这些；写下来是因为**默认值只在这台机器上是对的**，而这件事把
@@ -427,9 +427,9 @@ bash ~/train_platfrom/bridge/run-sil.sh        # 一条命令，三条判据，�
 cd ~/work/microduck_rl && .venv/bin/duck-body --headless          # 听 7801
 # ② 守护：对着那个躯体跑真控制循环。⚠️ XL330 那一支、gain 200（见 §3.5）
 ORT_DYLIB_PATH=<venv 那个 .so> robotd --sim 127.0.0.1:7801 \
-      --params ~/train_platfrom/bodies/microduck/sim-robotd.toml --socket /tmp/robotd.sim.sock
+      --params ~/train_platform/bodies/microduck/sim-robotd.toml --socket /tmp/robotd.sim.sock
 # ③ 按那个按钮：`robot.enable`（⚠️ robotctl 里**没有这个子命令**，见 bridge/ipc.py 的说明）
-~/.venv/bin/python ~/train_platfrom/bridge/ipc.py call /tmp/robotd.sim.sock \
+~/.venv/bin/python ~/train_platform/bridge/ipc.py call /tmp/robotd.sim.sock \
       robot.enable '{"on": true}'
 ```
 
@@ -489,12 +489,12 @@ ORT_DYLIB_PATH=<venv 那个 .so> robotd --sim 127.0.0.1:7801 \
 | **1** | `robotd/src/sim.rs`：连接 + 握手 + `request` + 污染/重连 | §9.1 的 1、3、4、6 条绿 |
 | **2** | 五个 `RobotIo` 方法 + `SharedSim` 的两个 trait | §9.1 全部绿 · `cargo test -p duck-control` 无改动 |
 | **3** | `main.rs` 的 `--sim` + 分支 | `robotd --sim …` 起得来 |
-| **4** | `train_platfrom/bodies/microduck/sim-robotd.toml`（XL330 支 + `walk` 指向我们的 ONNX） | §9.2 判据 1、2 |
-| **5** | `train_platfrom/bridge/run-sil.sh`（一键起两个进程）+ 判据 3 | 一条命令能复现整件事 |
+| **4** | `train_platform/bodies/microduck/sim-robotd.toml`（XL330 支 + `walk` 指向我们的 ONNX） | §9.2 判据 1、2 |
+| **5** | `train_platform/bridge/run-sil.sh`（一键起两个进程）+ 判据 3 | 一条命令能复现整件事 |
 | **M1.1** | BAM（§7）· 注入（§8）· 说法（§10 最后一行） | 各自一条判据 |
 
 > ⭐ 第 4、5 步是**平台侧**的活，不是 `microduck` 的 —— 也就是说：
-> **`SimIo` 是"借"给 `microduck` 的，平台自己的东西全在 `train_platfrom` 里。**
+> **`SimIo` 是"借"给 `microduck` 的，平台自己的东西全在 `train_platform` 里。**
 
 ---
 

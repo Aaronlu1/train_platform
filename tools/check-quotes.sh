@@ -31,6 +31,16 @@
 #
 #   ② `SKIP_DIRS` 加了 `__pycache__`（本工程有 .py，跑一次就长出来）。
 #
+#   ③ ⭐ **引号包起来的 heredoc 体【不扫】**（`<<'EOF'` / `<<"EOF"`）。
+#      🧪 2026-12-13 现场：把负向验证那个脚本从 `/tmp` **收进仓库**（`tools/neg-verify.sh`）之后，
+#      它当场报红 —— 命中的是那句"造坏样本"用的
+#      `echo "…有一个 ` 反引号…"`，而那行**写在 `<<'EOF'` 的体里** ⇒
+#      ⭐ **体是字面量，根本不会执行** ⇒ 定义上又是**误报**（今天这一类里第 5 个）。
+#      ⚠️ **为什么在 `/tmp` 里没报**：它只扫仓库里的文件 —— 那份脚本**原来正好在盲区里** ✓
+#      （搬进来是**对的**（准则要求它可复现），而搬进来**立刻**就暴露了这个检查器的盲点）。
+#      ⇒ 判据：**只有【带引号】的 heredoc 才豁免**。⛔ 不带引号的 `<<EOF` 不豁免 ——
+#         那种写法**本地 shell 会先展开它**，里面的反引号**照旧会执行**（上游「引号五条」第 3 条就是它）。
+#
 # ⚠️ 它只管**仓库里的文件**。"我在工具调用里手打的那一行"**没有检查兜底** ✗ ——
 #    那一半靠流程：**引号层数 ≥ 2 就改走文件**（见 cmemory/01-准则与工作方式）。
 #    ⚠️⚠️ 而且**临时脚本（`/tmp` 下那些）和仓库脚本一样要守这条** ——
@@ -39,6 +49,7 @@
 
 exec python3 -I - "$@" <<'PYEOF'
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +62,12 @@ NAMES = {"Makefile"}
 
 # 跳过：版本库 / 编译与缓存产物
 SKIP_DIRS = {".git", "target", "cache", "__pycache__", "node_modules"}
+
+
+# 引号包起来的 heredoc 开头：`<<'EOF'` / `<<"EOF"`（改动 ③）。
+# ⚠️ **故意只认带引号的那种** —— 不带引号时体里会被展开，那不是豁免的理由。
+HEREDOC = re.compile(r"<<[-~]?\s*'([A-Za-z_][A-Za-z0-9_]*)'"
+                     r"|<<[-~]?\s*\"([A-Za-z_][A-Za-z0-9_]*)\"")
 
 
 def unescaped_backtick_in_double_quotes(line: str):
@@ -104,7 +121,17 @@ for root, dirs, files in os.walk("."):
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
+        heredoc_end = None
         for ln, line in enumerate(text.splitlines(), 1):
+            # ⚠️ 带引号的 heredoc 体是**字面量**（改动 ③）—— 整段跳过，直到收尾那个分隔符。
+            if heredoc_end is not None:
+                if line.strip() == heredoc_end:
+                    heredoc_end = None
+                continue
+            m = HEREDOC.search(line)
+            if m:
+                # ⚠️ 开头这一行**照旧往下扫** —— 它自己也可能有引号问题。
+                heredoc_end = m.group(1) or m.group(2)
             col = unescaped_backtick_in_double_quotes(line)
             if col is not None:
                 bad.append((p, ln, col, line.strip()))
