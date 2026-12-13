@@ -442,7 +442,9 @@ ORT_DYLIB_PATH=<venv 那个 .so> robotd --sim 127.0.0.1:7801 \
 | **3** | 停掉模拟器 ⇒ 健康**如实**变差 | 断连那条路 | ✅ `healthy=False` · `reason="201 consecutive bus read failures"`（且**日志里每一次失败都带着具体原因**：`cannot connect: Connection refused`） |
 
 ⭐⭐ **一个当场兑现的预测**：robotd 自己打了一行
-`seated boot — rising via the sitstand policy` —— 正是 §6.2「从 SIT 起 ⇒ 得用 sitstand 那条网络起身」那条。
+`seated boot — rising via the sitstand policy` —— 正是
+[`bodies/microduck/sim-robotd.toml`](../bodies/microduck/sim-robotd.toml) 里那几行注释**预先写下的**
+（"`body_server` 从 SIT 起 ⇒ robotd 的启动路径得用 sitstand 那条网络起身，⛔ 不能拿线性 ramp 去拖腿"）。
 **这就是"判据要能提前说中"的意思。**
 
 ⚠️ **判据 2 本来可能失败**：真失败时先看 §7 那个 PD/BAM 分歧，**不要先改策略**。
