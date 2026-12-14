@@ -90,7 +90,20 @@ expect 1 "check-body 抓到名字对不上（J3）" $?
 grep -A1 "J3" "$T/bad-body.log" | head -2 | sed "s/^/     /"
 
 echo
-echo "================ 6 · 还原后，绿的仍然是绿的 ================"
+echo "================ 6 · 消费者判据：往代码里塞一个关节名 ================"
+# ⭐ C2 是"移植 vs 分叉"的守门人 —— 那就**把关节名塞进消费者的代码里**，看它抓不抓得到。
+#    ⚠️ 用的是**示意样例**那份 body.yaml（它的关节名是 a_joint）—— 不碰任何真机。
+FAKE="$T/fake-consumer"
+mkdir -p "$FAKE/runtime" "$FAKE/ported"
+cp bodies/sample/body.yaml "$FAKE/body.yaml"
+printf "ported: []\n" >"$FAKE/ported/ledger.yaml"
+printf 'let x = "a_joint";\n' >"$FAKE/runtime/foo.rs"
+python3 -I tools/check-consumer.py "$FAKE" >"$T/bad-consumer.log" 2>&1
+expect 1 "check-consumer 抓到 C2（关节名外泄）" $?
+grep -A1 "C2" "$T/bad-consumer.log" | head -2 | sed "s/^/     /"
+
+echo
+echo "================ 7 · 还原后，绿的仍然是绿的 ================"
 make check >"$T/green2.log" 2>&1
 expect 0 "make check（还原后）" $?
 echo "     ⚠️ 工作区改动（应当只有本工程自己的、本来就该有的那些）："

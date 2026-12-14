@@ -6,7 +6,7 @@
 #    （radxa_platform / agent_platform）；`check` 的形状也照抄 agent_platform 的：
 #    **一个目标一段，任何一个红了整体就红**（Makefile 的语义，不用自己写判据）。
 
-.PHONY: help check scripts docs refs quotes sil neg check-body body clean
+.PHONY: help check scripts docs refs quotes sil neg check-body body check-consumer clean
 
 # ⭐ S0 · 躯体契约：**形状住本工程 · 值住消费者**（见 bodies/README.md）。
 #    ⚠️ 这两个变量的默认值**只能是样例** —— 一旦写成某个真机的路径，本工程就被
@@ -32,6 +32,7 @@ help:  ## 显示所有命令
 	@echo "  ⭐ S0 · 躯体契约（默认跑样例；真机传 BODY=/WIRE=）："
 	@echo "    make check-body  七条判据（名字逐字一致 · 契约自洽 · 无未决矛盾 · 无未实测项…）"
 	@echo "    make body        生成三边要用的静态产物（⛔ 判据不过就不生成）"
+	@echo "    make check-consumer  ⭐ 消费者判据（CONSUMER=<目录>）：只加了数据，还是又长了一套平台？"
 	@echo "  ─── 下面几条是 check 的拆件，平时不用单独敲 ───"
 	@echo "    make scripts  脚本语法（shell + python）"
 	@echo "    make docs     文档体检：索引 / 链接指向的文件真的存在吗"
@@ -59,6 +60,15 @@ check-body:  ## 躯体契约判据（BODY=… WIRE=… [MJCF=… PY=…]，八�
 #    判据不过 ⇒ 这个目标根本不跑 ⇒ ⛔ 不会"生成一份自己都没通过判据的东西"再分发出去。
 body: check-body  ## 生成静态产物：runtime.tsv · manifest.json · runtime.json
 	@$(PY) -I tools/make-body.py "$(BODY)" --out "$(OUT)"
+
+# ⭐ 消费者判据：**这个消费者是"只加了数据"，还是"又长了一套平台"？**
+#    ⚠️ 它**不进 `make check`** —— 它要指一个消费者目录（而 `check` 那条路不该依赖某个消费者是谁）。
+#    ⭐ 这是"最低成本适配"唯一可量的形式：**新增一个消费者要写几行新代码**（理想 0）。
+CONSUMER ?=
+MAXCHANGED ?= 0
+check-consumer:  ## 消费者判据（CONSUMER=<消费者仓库目录> [MAXCHANGED=N]）
+	@echo "== 消费者判据（CONSUMER=$(CONSUMER)）=="
+	@$(PY) -I tools/check-consumer.py "$(CONSUMER)" --max-changed-lines $(MAXCHANGED)
 
 
 scripts:  ## 脚本语法（shell + python）—— ⚠️ 语法错要在跑之前拦住
