@@ -81,7 +81,16 @@ expect 2 "非 git 仓库里 check-docs 判红（不谎报干净）" $?
 sed -n '1,3p' "$T/nogit.log" | sed 's/^/     /'
 
 echo
-echo "================ 5 · 还原后，绿的仍然是绿的 ================"
+echo "================ 5 · 躯体契约：把名字表弄坏一个字符 ================"
+# ⭐ 这条判据最要紧的是 J3（名字逐字一致）—— 那就**弄坏一个字符**看它抓不抓得到。
+cp bodies/sample/body.yaml "$T/toy.yaml"
+sed -i "s/name: b_joint/name: b_jointX/" "$T/toy.yaml"
+python3 -I tools/check-body.py "$T/toy.yaml" --wire bodies/sample/wire.txt >"$T/bad-body.log" 2>&1
+expect 1 "check-body 抓到名字对不上（J3）" $?
+grep -A1 "J3" "$T/bad-body.log" | head -2 | sed "s/^/     /"
+
+echo
+echo "================ 6 · 还原后，绿的仍然是绿的 ================"
 make check >"$T/green2.log" 2>&1
 expect 0 "make check（还原后）" $?
 echo "     ⚠️ 工作区改动（应当只有本工程自己的、本来就该有的那些）："

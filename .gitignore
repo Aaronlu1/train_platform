@@ -8,6 +8,10 @@ __pycache__/
 cache/
 experiments/
 
+# ⭐ `make body` 生成的三份产物（runtime.tsv · manifest.json · runtime.json）
+# ⚠️ 它们是**派生物** ⇒ 不进版本库（生成物不该有第二份真相）：改 body.yaml 再重生成
+out/
+
 # 跑仿真与判据时的中间产物（默认落在 /tmp，这里兜住漏网的）
 *.log
 *.mp4

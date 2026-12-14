@@ -1,0 +1,100 @@
+# `bodies/` —— 躯体契约（**这份 README 拥有 schema**）
+
+> 📁 本工程的**资产**，不是文档（但这一页是 schema 的**唯一拥有者**）。
+> **最后核对 2026-12-14** · 置信度 `verified`（字段与判据对着 `tools/check-body.py` 核过）
+> 🔁 为什么这么设计：[`cmemory/02-躯体契约.md`](../cmemory/02-躯体契约.md) · 那条方向规则：[D-010](../cmemory/10-决策日志.md)
+
+---
+
+## 一、一句话：**形状住这儿，值住消费者**
+
+| | 谁拥有 | 住在哪 |
+|---|---|---|
+| ⭐ **形状**（字段 · 生成器 · 判据） | **本工程** | `bodies/README.md`（本页）· [`tools/check-body.py`](../tools/check-body.py) · [`tools/make-body.py`](../tools/make-body.py) |
+| ⭐ **值**（这具载体的 15 关节 · ID · 符号 · 限位 · 零位 · 契约形状） | ⭐ **消费者** | 消费者仓库里的 `body.yaml`（例如 `~/SuperDuck/body.yaml`） |
+
+⭐⭐ **所以本工程里 ⛔ 一份真机的 `body.yaml` 都不该有** ——
+唯一那份是 [`bodies/sample/body.yaml`](sample/body.yaml)，而它是**示意用**（⛔ **不是任何真机**）。
+⚠️ 如果这里出现了一份真机的 body，那就是"身体被写第二遍"——**这一节的全部意义就是防那个**。
+
+## 二、为什么平台能"读消费者"却⛔ 不许"知道消费者"
+
+⭐ 那条规则（[D-010](../cmemory/10-决策日志.md)）：
+**只有 `train_platform` 可以引用消费者**，其余两个平台 → 消费者是**单向移植**。
+⇒ 于是本工程读消费者的方式**只能是一个【路径参数】**：
+
+```bash
+make check-body BODY=~/SuperDuck/body.yaml WIRE=~/microduck/duck-ipc-proto/src/lib.rs
+#                ↑ 消费者的文件                        ↑ 权威名字表（哪份实现由你指）
+```
+
+⛔ **两个参数都不许变成默认值里写死的名字**：
+一旦 `BODY ?= ../SuperDuck/body.yaml`，本工程就被**某一个消费者绑住**了 ——
+下一个消费者（`SuperRobot`）来了得改平台代码。⚠️ 所以默认值只能是**样例**。
+
+⭐ 副产品：**名字表的权威不在本工程**。本工程**不拥有** `JOINT_NAMES`（它住在 `duck-ipc-proto`
+那份线协议里）—— 本工程只**核对两份一致**。这正是 [02-躯体契约](../cmemory/02-躯体契约.md) §二
+那条"名字是那根线"的落地。
+
+---
+
+## 三、字段表（**字段 → 谁给的 → 判据**）
+
+| 字段 | 含义 | 值从哪来 | 判据（`check-body.py`） |
+|---|---|---|---|
+| `consumer` | 谁拥有这具载体 | 消费者 | J1 必备字段 |
+| `body_id` | 载体标识（结构版本/型号） | 消费者 | J1 |
+| `contract.obs` · `.action` · `.hz` | ⭐ **契约形状** —— "这条策略能不能复用"的**唯一**判据 | 训练侧（`microduck_rl` 的 61/14/50）+ 实测 | J2 自洽（`action` == 关节数 − 排除数） |
+| `contract.policy_excludes` | ⭐ **不进策略**的关节（如 `mouth`） | 由 runtime 单独驱动 | J2 |
+| `joints[].name` | ⭐ **名字** —— 它**就是线协议本身** | 线协议（`JOINT_NAMES`） | **J3 逐字逐序一致**（最要紧的一条） |
+| `joints[].servo_id` | 舵机总线上的号 | 实测扫描 | J4 唯一 · 0..253 |
+| `joints[].sign` | **`MOTOR_SIGN`**（正反转） | ⚠️ **只能实测**（FanGe 的 `direction-check`） | J4 ∈ {+1,-1} |
+| `joints[].zero_deg` | ⭐ **零位** —— 装配时"舵机转到中位(2048)"那一刻的角 | ⚠️ **实物过程**，不是算出来的 | J4 有值 |
+| `joints[].limit_deg` | 限位 `[lo, hi]` | EEPROM `9–12`（原始值）→ 折算 | J4 lo < hi |
+| `joints[].policy_index` | 进策略的次序（不进策略的写 `null`） | 训练侧 | J2 连续且唯一 |
+| `joints[].src` | ⭐ **每一个值的出处** | —— | ⚠️ 缺了它，值就没法核（本判据只查"在不在"，**不查真假**） |
+| `actuators.model` · `.protocol` · `.baud` · `.registers` | 哪一支舵机 · 协议 · 波特率 · 寄存器表 | 实测（radxa 已量过） | J1 |
+| `runtime.variant` · `.gain` · `.home_deg` · `.action_scale` | ⭐ **给 `robotd` 的那些值** | 上游配置 + 实测 | J1 |
+| `sim.mjcf` · `scenario.tools` | ⭐ **引用，⛔ 不复制**（几何在 CAD、工具表在场景） | 各自的上游 | J1 |
+| `unverified[]` | ⭐ **还没实测的字段清单** | —— | **J6** ⇒ 退出码 **3**（"判据还没成立"） |
+| `conflicts[]` | ⭐ **两处证据矛盾**（带两边的值与出处 + 谁能解） | —— | **J5** ⇒ 退出码 **1** |
+
+⚠️ **几何与惯量⛔ 不在这个 schema 里** —— 那是 CAD/MJCF 的事，**生成不了**（[02](../cmemory/02-躯体契约.md) §一 订正过的 #1）。
+
+## 四、它生成什么（三份，对应三条边）
+
+`make body BODY=<consumer>/body.yaml` ⇒ `out/<body_id>/` 三份：
+
+| 产物 | 给谁 | 学谁的形状 |
+|---|---|---|
+| `runtime.tsv` | **运行时边**（登机/移植时**拿走**） | radxa 的 `JOINT_IDS` 那张表 |
+| `manifest.json`（契约 + 名字表 + **源文件 sha256**） | **策略↔身体配套** | ⭐ OpenMicroDuck 的 `policies/` 清单 |
+| `runtime.json`（variant/gain/home/scale） | **运行时参数** | ⭐ OpenMicroDuck 的部署参数 JSON |
+
+⚠️ 三份**都带"⛔ 别手改"的头**（派生物：改 `body.yaml` 再重生成）。
+⚠️ `out/` **不进版本库**（`.gitignore` 里）—— 生成物不该有第二份真相。
+
+## 五、退出码（⚠️ 四个，别混）
+
+| 码 | 意思 | 该干什么 |
+|---|---|---|
+| **0** | 七条判据全过（没有硬错，也没有未实测项） | 可以生成、可以拿走 |
+| **1** | 有 ❌：**硬错**或 ⚔️**未决矛盾** | 这份契约**现在是坏的** |
+| **2** | **没在干活**（文件不在 · 没给 `--wire` · PyYAML 装不上） | 修输入 —— ⛔ **不许当成"过了"** |
+| **3** | 没有硬错，但有 ⚠️**未实测项** | ⭐ **"判据还没成立"** —— 那一串就是**上真机之前要补的清单** |
+
+⭐ **为什么把 1 和 3 分开**：**"坏了"和"还没量"是两件事**。
+混成一个码，那张待办表一天比一天假（同 [01-准则](../cmemory/01-准则与工作方式.md) §五新认识②）。
+
+## 六、跑它
+
+```bash
+make check-body                                   # 默认跑【样例】（绿）
+make check-body BODY=~/SuperDuck/body.yaml \
+                WIRE=~/microduck/duck-ipc-proto/src/lib.rs   # 跑真机那份（⚠️ 现在会红）
+make body BODY=~/SuperDuck/body.yaml              # 判据过了才生成三份产物
+make neg                                          # ⭐ 判据改过之后，红绿两边都重验一遍
+```
+
+⚠️ **一个依赖**：这两个工具要 **PyYAML**（stdlib 之外唯一一个）——
+🧪 装不上时它**判 2 并说清**（⛔ 不静默降级成"跳过检查"：那正是"没在干活却报干净"那个形状）。

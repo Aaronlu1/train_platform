@@ -1,0 +1,61 @@
+# ⚠️⚠️ 这是【示意样例】—— ⛔ **不是任何真机**。
+#
+# 它存在的唯一理由是：`make check-body` 要有一个**不写死消费者名字**的默认输入
+#（见 bodies/README.md §二：默认值一旦写成某个真机的路径，本工程就被那个消费者绑住了）。
+#
+# ⭐ 所以这里的值**故意是假的**（3 个关节点、2 个进策略）。真机那份住在**消费者仓库**里。
+# ⭐ 它同时是那七条判据的**烟测**：它必须全绿 —— 它绿了，说明判据本身没坏。
+
+consumer: __sample__            # ⛔ 不是真机
+body_id: sample_toy             # ⛔ 不是真机
+
+contract:
+  obs: 7                        # 玩具，不是 61
+  action: 2                     # = joints 3 行 − policy_excludes 1 个（J2 就是这么查的）
+  hz: 50
+  policy_excludes: [c_mouth]    # ⭐ 不进策略的那个，由 runtime 单独驱动
+
+joints:
+  - name: a_joint
+    servo_id: 1
+    sign: +1
+    zero_deg: 0.0
+    limit_deg: [-45.0, 45.0]
+    policy_index: 0
+    src: "本样例自己（示意值）"
+  - name: b_joint
+    servo_id: 2
+    sign: -1                    # ⭐ 符号是身体的一部分 —— 它的**唯一**来源是实测
+    zero_deg: 5.0
+    limit_deg: [-10.0, 60.0]
+    policy_index: 1
+    src: "本样例自己（示意值）"
+  - name: c_mouth
+    servo_id: 3
+    sign: +1
+    zero_deg: 0.0
+    limit_deg: [0.0, 60.0]
+    policy_index: null          # ⭐ 不进策略
+    src: "本样例自己（示意值）"
+
+actuators:
+  model: SAMPLE
+  protocol: none
+  baud: 1000000
+  registers: {}
+  src: "本样例自己（示意值）"
+
+runtime:
+  variant: sample
+  gain: 1
+  home_deg: [0.0, 5.0, 0.0]     # 3 项（= 关节数）
+  action_scale: 1.0
+
+sim:
+  mjcf: "本样例没有仿真模型"      # ⛔ 引用，不复制（真机那份引它自己的上游）
+scenario:
+  tools: []                     # 大脑边的工具表骨架
+
+# ⭐ 下面两节是【给真机用的】—— 样例里它们必须是空的，否则它就不绿了
+unverified: []
+conflicts: []

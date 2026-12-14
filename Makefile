@@ -6,14 +6,26 @@
 #    （radxa_platform / agent_platform）；`check` 的形状也照抄 agent_platform 的：
 #    **一个目标一段，任何一个红了整体就红**（Makefile 的语义，不用自己写判据）。
 
-.PHONY: help check scripts docs refs quotes sil neg clean
+.PHONY: help check scripts docs refs quotes sil neg check-body body clean
+
+# ⭐ S0 · 躯体契约：**形状住本工程 · 值住消费者**（见 bodies/README.md）。
+#    ⚠️ 这两个变量的默认值**只能是样例** —— 一旦写成某个真机的路径，本工程就被
+#       那个消费者绑住了（[D-010](cmemory/10-决策日志.md) 那条约束）。
+#    ⭐ 真机那份这样跑：
+#        make check-body BODY=~/SuperDuck/body.yaml WIRE=~/microduck/duck-ipc-proto/src/lib.rs
+BODY ?= bodies/sample/body.yaml
+WIRE ?= bodies/sample/wire.txt
+OUT  ?= out
 
 help:  ## 显示所有命令
 	@echo "  ⭐ 开工自检："
-	@echo "    make check    全部检查：脚本语法 + 三段文档体检（本仓库的 CI 那一套）"
+	@echo "    make check    全部检查：脚本语法 + 三段文档体检 + 躯体契约（样例）"
 	@echo "  ⭐ 判据（要真跑东西的那种）："
 	@echo "    make sil      M1 软件在环：真 robotd 对着 MuJoCo 里的躯体，三条判据带退出码（约 30 秒）"
 	@echo "    make neg      负向验证：拿坏样本把每条判据走一遍红→绿（⚠️ 会临时改工作区）"
+	@echo "  ⭐ S0 · 躯体契约（默认跑样例；真机传 BODY=/WIRE=）："
+	@echo "    make check-body  七条判据（名字逐字一致 · 契约自洽 · 无未决矛盾 · 无未实测项…）"
+	@echo "    make body        生成三边要用的静态产物（⛔ 判据不过就不生成）"
 	@echo "  ─── 下面几条是 check 的拆件，平时不用单独敲 ───"
 	@echo "    make scripts  脚本语法（shell + python）"
 	@echo "    make docs     文档体检：索引 / 链接指向的文件真的存在吗"
@@ -23,9 +35,24 @@ help:  ## 显示所有命令
 
 # ⭐ 开工自检 —— 一条命令把"这套东西还是好的"证明一遍。
 #    ⚠️ 判据是**退出码**，不是"看着没问题"。
-check: scripts docs refs quotes
+#    ⚠️ `check-body` 用 **BODY=** 那份（默认是样例）。⚠️ 你**传了真机那份**，它很可能红（退出码 3，
+#       "有未实测项"）—— 那时 `make check` 整体也就红了。⭐ **那是设计**，不是坏了：
+#       一份还没实测的契约，本来就不该被判成"全过"。
+check: scripts docs refs quotes check-body
 	@echo ""
 	@echo "✅ check 全过"
+
+# ⭐ S0 · 躯体契约的判据 —— 七条，各有名字，退出码四个（0/1/2/3，见 bodies/README.md §五）。
+#    ⚠️ 它**不拥有**那份名字表：`WIRE=` 是**调用方给的路径** ⇒ 平台里不出现消费者的名字。
+check-body:  ## 躯体契约判据（BODY=<消费者的 body.yaml> WIRE=<权威名字表>）
+	@echo "== 躯体契约判据（BODY=$(BODY)）=="
+	@python3 -I tools/check-body.py "$(BODY)" --wire "$(WIRE)"
+
+# ⭐ 生成三边的静态产物。⚠️ **判据是前置**（Makefile 的依赖关系就是那条机制）：
+#    判据不过 ⇒ 这个目标根本不跑 ⇒ ⛔ 不会"生成一份自己都没通过判据的东西"再分发出去。
+body: check-body  ## 生成静态产物：runtime.tsv · manifest.json · runtime.json
+	@python3 -I tools/make-body.py "$(BODY)" --out "$(OUT)"
+
 
 scripts:  ## 脚本语法（shell + python）—— ⚠️ 语法错要在跑之前拦住
 	@echo "== 脚本语法（shell + python）=="
