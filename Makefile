@@ -65,10 +65,12 @@ body: check-body  ## 生成静态产物：runtime.tsv · manifest.json · runtim
 #    ⚠️ 它**不进 `make check`** —— 它要指一个消费者目录（而 `check` 那条路不该依赖某个消费者是谁）。
 #    ⭐ 这是"最低成本适配"唯一可量的形式：**新增一个消费者要写几行新代码**（理想 0）。
 CONSUMER ?=
-MAXCHANGED ?= 0
-check-consumer:  ## 消费者判据（CONSUMER=<消费者仓库目录> [MAXCHANGED=N]）
+# ⚠️ `MAXCHANGED` **空着 = 不覆盖** ⇒ 那就听**消费者自己在 `ported/ledger.yaml` 里声明的**
+#    那个 `max_changed_lines`（⭐ 因为"允许改几行"是那一具载体的事，同 J8 的容差）。
+MAXCHANGED ?=
+check-consumer:  ## 消费者判据（CONSUMER=<消费者仓库目录> [MAXCHANGED=N 覆盖它自己声明的上限]）
 	@echo "== 消费者判据（CONSUMER=$(CONSUMER)）=="
-	@$(PY) -I tools/check-consumer.py "$(CONSUMER)" --max-changed-lines $(MAXCHANGED)
+	@$(PY) -I tools/check-consumer.py "$(CONSUMER)" $(if $(MAXCHANGED),--max-changed-lines $(MAXCHANGED),)
 
 
 scripts:  ## 脚本语法（shell + python）—— ⚠️ 语法错要在跑之前拦住

@@ -52,7 +52,7 @@ def main():
     if not argv or argv[0].startswith("-"):
         sys.exit(__doc__)
     root = Path(argv[0]).expanduser()
-    max_lines = 0
+    max_lines = None          # ⚠️ None = **没给**（那就听消费者在 ledger.yaml 里声明的那一个）
     for i, a in enumerate(argv):
         if a == "--max-changed-lines" and i + 1 < len(argv):
             max_lines = int(argv[i + 1])
@@ -95,7 +95,7 @@ def main():
 
     # ── C3 台账每一行都完整 ───────────────────────────────────────
     ledger_path = root / "ported" / "ledger.yaml"
-    entries = []
+    data, entries = {}, []
     if not ledger_path.exists():
         hard.append(("C3 台账每一行都完整", f"{ledger_path} 不在 —— ⭐ 单向规则的对账手段就是它（格式见 ported/README.md）"))
     else:
@@ -103,24 +103,36 @@ def main():
         entries = data.get("ported") or []
         bad = []
         for i, e in enumerate(entries):
-            for k in ("component", "from", "commit", "date", "changed_lines", "license"):
+            for k in ("component", "from", "commit", "date", "changed_lines", "license", "kind"):
                 if k not in e or e[k] in (None, ""):
                     bad.append(f"第 {i + 1} 行（{e.get('component', '?')}）缺 {k}")
+            if e.get("kind") not in ("generic", "machine"):
+                bad.append(f"第 {i + 1} 行（{e.get('component', '?')}）的 kind={e.get('kind')!r}（只许 generic/machine）")
         if bad:
             hard.append(("C3 台账每一行都完整", " · ".join(bad[:6])))
         else:
-            ok.append(("C3 台账每一行都完整", f"{len(entries)} 件，六列都齐"))
+            ok.append(("C3 台账每一行都完整", f"{len(entries)} 件，七列都齐（⭐ 含 kind）"))
 
     # ── C4 新代码 ≤ N 行 ──────────────────────────────────────────
+    # ⭐ **上限可以由【消费者自己】声明**（`ledger.yaml` 里的 `max_changed_lines`）——
+    #    ⚠️ 因为"允许改几行"是【这一具载体】的事（同 J8 那个容差）。
+    #    命令行 `--max-changed-lines` 是**覆盖**它的旋钮（默认不覆盖）。
+    declared = data.get("max_changed_lines")
+    limit = max_lines if max_lines is not None else (declared if declared is not None else 0)
+    where = "命令行" if max_lines is not None else (
+        "消费者自己声明（ledger.yaml 的 max_changed_lines）" if declared is not None else "默认（没声明）")
     total = sum(int(e.get("changed_lines") or 0) for e in entries)
-    if total > max_lines:
+    if total > limit:
         hard.append(("C4 新代码 ≤ N 行",
-                     f"台账里 Σ changed_lines = {total} 行 > 上限 {max_lines} 行"
-                     " ⇒ ⭐ 要么把它改成 data（⛔ 别改代码），要么把上限**记成一个决定**"))
+                     f"台账里 Σ changed_lines = {total} 行 > 上限 {limit} 行（{where}）"
+                     " ⇒ ⭐ 两条路：① 把它改成 data（⛔ 别改代码）"
+                     "② 把上限**记成一个决定**（写进 ledger.yaml 的 max_changed_lines，"
+                     "并在消费者自己的决策日志里记一条）"))
     else:
         ok.append(("C4 新代码 ≤ N 行",
-                   f"⭐ **{total} 行**（{len(entries)} 件移植件 · 上限 {max_lines}）"
-                   f"{' —— 还没移植过任何东西' if not entries else ''}"))
+                   f"⭐ **{total} 行**（{len(entries)} 件移植件 · 上限 {limit} · {where}）"
+                   f"{' —— 还没移植过任何东西' if not entries else ''}"
+                   " · ⚠️ **移植时为了让判据/代码能跑而改的那几行也算在里面**"))
 
     for n, t in ok:
         print(f"  ✅ {n}：{t}")
