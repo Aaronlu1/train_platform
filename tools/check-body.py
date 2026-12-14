@@ -9,7 +9,7 @@
 所以 `--wire` 是**调用方给的路径**（哪份实现、哪个文件由你指），
 ⇒ ⛔ 平台里**不出现任何消费者的名字/路径**（那是 [D-010](../cmemory/10-决策日志.md) 那条约束）。
 
-── 七条判据（每条都有名字，挂了要能指名道姓）──────────────────
+── 八条判据（每条都有名字，挂了要能指名道姓）──────────────────
   J1 「读得进来」   文件在 · YAML 解得开 · 必备字段齐（PyYAML 装不上 ⇒ 判 2，⛔ 不静默降级）
   J2 「契约自洽」   `action` == 关节数 − `policy_excludes` 数 · `policy_index` 连续且唯一 · `hz` > 0
   J3 ⭐⭐「名字逐字一致」 与 `--wire` 那份**逐字、逐序**一致（**这是"能不能换身体"的地基**）
@@ -17,6 +17,10 @@
   J5 ⚔️「没有未决矛盾」 `conflicts` 必须为空
   J6 ⚠️「没有未实测项」 `unverified` 必须为空 —— ⛔ 否则**判据还没成立**（那不是失败，是"还没验"）
   J7 「和生成物对得上」 若 `--out` 指的目录里有生成物，则它的名字表也必须一致
+  J8 「与仿真对得上」 ⭐ **只有给了 `--mjcf` 才查** —— 那个关键帧与 `runtime.home_deg` 逐项差 ≤ `--tol-deg`
+     ⭐ 它是"真机 ↔ 仿真"那里最便宜的一刀的一半（**仿真半**，⛔ 不需要能动的硬件）。
+     ⚠️ **它要 MuJoCo**（`PY=~/work/microduck_rl/.venv/bin/python make check-body … MJCF=…`）；
+     ⛔ 装不上就判 **2**（⛔ 本判据**不自己解析 XML 猜关节顺序** —— 理由见 `mujoco_keyframe_deg` 的注释）
 
 ── 退出码（⚠️ 四个，别混 —— 见 [01-准则](../cmemory/01-准则与工作方式.md) 那三族）──
   0 = 全过（J1–J7 都成立）
@@ -51,6 +55,45 @@ def die_idle(msg):
     sys.exit(EXIT_IDLE)
 
 
+def mujoco_keyframe_deg(path, keyframe):
+    """⭐ **让 MuJoCo 自己**解出关键帧，按【关节名】折成 `{名字: 度}`。
+
+    ── ⛔ 为什么本判据**不自己解析 XML**（🧪 2026-12-14 真踩过）──────────
+    第一版我用 `ElementTree` 自己走文档顺序、自己数 qpos 下标，还专门把 `<include>` 递归展开了
+    （怕"不展开 ⇒ 一个关节都查不到 ⇒ 静默报绿"）。结果 **include 展开后拿到 23 个关节** ——
+    其中 **8 个是【没有名字】的铰**（来自被 include 进来的别的东西），而关键帧只有 **21 个数**。
+    ⇒ 推出**另一个**顺序 ⇒ 判据给出的是一串**读歪的数**：
+      `left_hip_pitch：body −26.20° vs MJCF +5.00°` —— ⭐ 而"错的读数不会响，只会读歪"。
+
+    ⭐ 正解：**让 MuJoCo 自己说** ——
+      · `<include>` **它自己会展开**（不用我操心）
+      · **id 顺序是它的**（不是我数文档数出来的）
+      · `jnt_qposadr` 直接告诉我这个关节在 qpos 里是哪一位
+    ⇒ 同平台那条准则：**能用【标准接口】自描述的，就不要自己推。**
+    """
+    try:
+        import mujoco
+    except ImportError:
+        print("  ⛔ J8 要 MuJoCo 才做得了（⛔ 本判据不自己解析 XML 猜顺序 —— 理由见本函数的注释）")
+        print("     用装了 mujoco 的 python 跑，例如：")
+        print("       PY=~/work/microduck_rl/.venv/bin/python make check-body BODY=… WIRE=… MJCF=…")
+        sys.exit(EXIT_IDLE)
+
+    model = mujoco.MjModel.from_xml_path(str(path))
+    keys = [mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_KEY, i) for i in range(model.nkey)]
+    if keyframe not in keys:
+        return None
+    qpos = model.key_qpos[keys.index(keyframe)]
+
+    out = {}
+    for j in range(model.njnt):
+        name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, j)
+        if not name or model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE:
+            continue          # ⛔ 自由关节（躯干）不是我们要对的那些名字
+        out[name] = float(qpos[model.jnt_qposadr[j]]) * 180.0 / 3.141592653589793
+    return out
+
+
 def load_wire(path):
     """读一份**权威名字表**。认两种写法：`.rs` 里的 `pub const JOINT_NAMES` · 或一行一个名字。
 
@@ -80,12 +123,19 @@ def main():
     if not argv or argv[0].startswith("-"):
         sys.exit(__doc__)
     body_path = argv[0]
-    wire_path = out_dir = None
+    wire_path = out_dir = mjcf_path = None
+    keyframe, tol = "STAND", 0.5
     for i, a in enumerate(argv):
         if a == "--wire" and i + 1 < len(argv):
             wire_path = argv[i + 1]
         if a == "--out" and i + 1 < len(argv):
             out_dir = argv[i + 1]
+        if a == "--mjcf" and i + 1 < len(argv):
+            mjcf_path = argv[i + 1]
+        if a == "--keyframe" and i + 1 < len(argv):
+            keyframe = argv[i + 1]
+        if a == "--tol-deg" and i + 1 < len(argv):
+            tol = float(argv[i + 1])
 
     hard, warn, ok = [], [], []
 
@@ -188,6 +238,42 @@ def main():
                 hard.append(("J7 和生成物对得上", f"{out_dir}/joints.tsv 与 --wire 对不上（多半是没重生成）"))
         except OSError:
             die_idle(f"--out {out_dir} 里没有 joints.tsv（先跑 make body）")
+
+    # ── J8 与仿真对得上（⚠️ 只有给了 --mjcf 才查）──────────────────
+    # ⭐ 它是"真机 ↔ 仿真"那条判据的【仿真半】—— ⛔ **不需要能动的硬件**，现在就能跑。
+    #    它查一件事：**同一具身体的两边（配置里的 HOME 帧 ↔ MJCF 的关键帧）说的是不是一个姿态**。
+    if mjcf_path:
+        snap = None
+        try:
+            snap = mujoco_keyframe_deg(mjcf_path, keyframe)
+        except (OSError, ValueError) as e:
+            hard.append(("J8 与仿真对得上", f"读 MJCF 失败：{e}"))
+        if snap is None and not hard:
+            hard.append(("J8 与仿真对得上", f"{mjcf_path} 里没有关键帧 {keyframe}"))
+        elif snap is not None:
+            unknown = [n for n in snap if n not in {j.get("name") for j in joints}]
+            if unknown:
+                hard.append(("J8 与仿真对得上",
+                             f"MJCF 里有 body.yaml 不认识的关节名：{', '.join(unknown[:4])}"
+                             "（⚠️ 多半是 qpos 下标与关节名错配 —— 别信下面的数）"))
+            home = (raw.get("runtime") or {}).get("home_deg") or []
+            diffs = []
+            for n, j in enumerate(joints):
+                name = j.get("name")
+                if name not in snap:
+                    continue
+                if n >= len(home):
+                    diffs.append(f"{name}：body.yaml 的 home_deg 里没有第 {n} 项")
+                    continue
+                d = abs(home[n] - snap[name])
+                if d > tol:
+                    diffs.append(f"{name}：body {home[n]:+.2f}° vs MJCF {snap[name]:+.2f}°（差 {d:.2f}°）")
+            if diffs:
+                hard.append(("J8 与仿真对得上",
+                             f"与 MJCF 的 {keyframe} 关键帧对不上（容差 ±{tol}°）：" + " · ".join(diffs[:6])))
+            else:
+                ok.append(("J8 与仿真对得上",
+                           f"MJCF 的 {keyframe} 关键帧（{len(snap)} 个关节）与 body.yaml 的 home_deg 相符（±{tol}°）"))
 
     report(hard, warn, ok)
 

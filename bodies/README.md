@@ -74,6 +74,26 @@ make check-body BODY=~/SuperDuck/body.yaml WIRE=~/microduck/duck-ipc-proto/src/l
 ⚠️ 三份**都带"⛔ 别手改"的头**（派生物：改 `body.yaml` 再重生成）。
 ⚠️ `out/` **不进版本库**（`.gitignore` 里）—— 生成物不该有第二份真相。
 
+## 四·五、⭐ J8：「与仿真对得上」（**真机↔仿真那条判据的【仿真半】**）
+
+⭐ **它不需要能动的硬件** —— 只比两样东西：`runtime.home_deg` ↔ **MJCF 里那个关键帧**的关节角。
+为什么它值得单独说：**同一具身体的两边（配置里的 HOME 帧 ↔ 仿真模型里的姿态）如果不是一个姿态**，
+那后面所有"仿真里站得住 ⇒ 真机站得住"的话**都不成立** —— ⛔ 而那是**现在就能查的**。
+
+```bash
+PY=~/work/microduck_rl/.venv/bin/python make check-body \
+   BODY=~/SuperDuck/body.yaml WIRE=~/microduck/duck-ipc-proto/src/lib.rs \
+   MJCF=~/work/microduck_rl/src/mjlab_microduck/robot/microduck/scene.xml
+```
+
+⚠️ **三个要知道的**：
+
+| | |
+|---|---|
+| **要 MuJoCo**（不是 PyYAML 那种小依赖） | ⛔ 装不上就判 **2** —— ⭐ **本判据不自己解析 XML 猜关节顺序**。🧪 2026-12-14 试过：自己走文档顺序、把 `<include>` 递归展开之后拿到 **23 个关节**（其中 **8 个没有名字**），而关键帧只有 **21 个数** ⇒ 推出另一个顺序 ⇒ 给出一串**读歪的数**（`left_hip_pitch：body −26.20 vs MJCF +5.00`）。⭐ 正解是**让 MuJoCo 自己说**（它自己会展开 include、id 顺序是它的）：`jnt_qposadr` + `key_qpos` |
+| **容差是个旋钮**（`--tol-deg`，默认 **0.5°**） | 🧪 现在 `SuperDuck` 那份在 ±0.5° 内**相符**；⚠️ 收到 ±0.1° 时 `left_knee`（差 **0.28°**）会红 —— ⭐ 而那 0.28° 是**有记录的**（上游把 STAND 改成 STAND2 时"knee 0→0.28°"）⇒ **容差该定多少，是个要写下来的决定** |
+| **它的负向验证还没做** | ⚠️ 见 [11-当前焦点](../cmemory/11-当前焦点.md)：它会**给 `make neg` 加一个重依赖**（MuJoCo + MJCF），所以先挂在待办上 |
+
 ## 五、退出码（⚠️ 四个，别混）
 
 | 码 | 意思 | 该干什么 |

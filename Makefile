@@ -16,6 +16,12 @@
 BODY ?= bodies/sample/body.yaml
 WIRE ?= bodies/sample/wire.txt
 OUT  ?= out
+# ⚠️ J8（与仿真对得上）要 MuJoCo ⇒ 要用装了它的 python：
+#     PY=~/work/microduck_rl/.venv/bin/python make check-body BODY=… WIRE=… MJCF=…
+PY   ?= python3
+# MJCF 空 = 不查 J8（默认不查 —— ⚠️ 它要 MuJoCo，而 `make check` 那条路只该要最少的依赖）
+MJCF ?=
+KF   ?= STAND
 
 help:  ## 显示所有命令
 	@echo "  ⭐ 开工自检："
@@ -44,14 +50,15 @@ check: scripts docs refs quotes check-body
 
 # ⭐ S0 · 躯体契约的判据 —— 七条，各有名字，退出码四个（0/1/2/3，见 bodies/README.md §五）。
 #    ⚠️ 它**不拥有**那份名字表：`WIRE=` 是**调用方给的路径** ⇒ 平台里不出现消费者的名字。
-check-body:  ## 躯体契约判据（BODY=<消费者的 body.yaml> WIRE=<权威名字表>）
+check-body:  ## 躯体契约判据（BODY=… WIRE=… [MJCF=… PY=…]，八条）
 	@echo "== 躯体契约判据（BODY=$(BODY)）=="
-	@python3 -I tools/check-body.py "$(BODY)" --wire "$(WIRE)"
+	@$(PY) -I tools/check-body.py "$(BODY)" --wire "$(WIRE)" \
+	    $(if $(MJCF),--mjcf "$(MJCF)" --keyframe "$(KF)",)
 
 # ⭐ 生成三边的静态产物。⚠️ **判据是前置**（Makefile 的依赖关系就是那条机制）：
 #    判据不过 ⇒ 这个目标根本不跑 ⇒ ⛔ 不会"生成一份自己都没通过判据的东西"再分发出去。
 body: check-body  ## 生成静态产物：runtime.tsv · manifest.json · runtime.json
-	@python3 -I tools/make-body.py "$(BODY)" --out "$(OUT)"
+	@$(PY) -I tools/make-body.py "$(BODY)" --out "$(OUT)"
 
 
 scripts:  ## 脚本语法（shell + python）—— ⚠️ 语法错要在跑之前拦住
