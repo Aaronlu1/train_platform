@@ -68,6 +68,14 @@ CONSUMER ?=
 # ⚠️ `MAXCHANGED` **空着 = 不覆盖** ⇒ 那就听**消费者自己在 `ported/ledger.yaml` 里声明的**
 #    那个 `max_changed_lines`（⭐ 因为"允许改几行"是那一具载体的事，同 J8 的容差）。
 MAXCHANGED ?=
+
+# ⭐ 移植卫生：把"上游本该预先做好、而平台不能替它做"的那几处，做成一份**可复用的补丁集**。
+#    ⚠️ 用法：**消费者移植时把补丁集和自己的副本一起拿走**（拿 = 移植 ✓ 不违规）。
+PORTSET ?= porting/radxa_platform.yaml
+RUNTIME ?= $(CONSUMER)/runtime
+port-hygiene:  ## 应用移植卫生补丁集（PORTSET=… RUNTIME=<消费者那份 runtime/>）
+	@echo "== 移植卫生（$(PORTSET) → $(RUNTIME)）=="
+	@$(PY) -I tools/apply-porting.py "$(PORTSET)" "$(RUNTIME)"
 check-consumer:  ## 消费者判据（CONSUMER=<消费者仓库目录> [MAXCHANGED=N 覆盖它自己声明的上限]）
 	@echo "== 消费者判据（CONSUMER=$(CONSUMER)）=="
 	@$(PY) -I tools/check-consumer.py "$(CONSUMER)" $(if $(MAXCHANGED),--max-changed-lines $(MAXCHANGED),)
