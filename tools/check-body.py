@@ -9,7 +9,7 @@
 所以 `--wire` 是**调用方给的路径**（哪份实现、哪个文件由你指），
 ⇒ ⛔ 平台里**不出现任何消费者的名字/路径**（那是 [D-010](../cmemory/10-决策日志.md) 那条约束）。
 
-── 八条判据（每条都有名字，挂了要能指名道姓）──────────────────
+── 九条判据（每条都有名字，挂了要能指名道姓）──────────────────
   J1 「读得进来」   文件在 · YAML 解得开 · 必备字段齐（PyYAML 装不上 ⇒ 判 2，⛔ 不静默降级）
   J2 「契约自洽」   `action` == 关节数 − `policy_excludes` 数 · `policy_index` 连续且唯一 · `hz` > 0
   J3 ⭐⭐「名字逐字一致」 与 `--wire` 那份**逐字、逐序**一致（**这是"能不能换身体"的地基**）
@@ -21,9 +21,15 @@
      ⭐ 它是"真机 ↔ 仿真"那里最便宜的一刀的一半（**仿真半**，⛔ 不需要能动的硬件）。
      ⚠️ **它要 MuJoCo**（`PY=~/work/microduck_rl/.venv/bin/python make check-body … MJCF=…`）；
      ⛔ 装不上就判 **2**（⛔ 本判据**不自己解析 XML 猜关节顺序** —— 理由见 `mujoco_keyframe_deg` 的注释）
+  J9 ⭐「引用指得到实物」 `scenario.from` 目标的文件在不在 —— ⚠️ **只有写了那个字段才查**
+     宽严同 `check-machine` 的 M3「**缺的都要有解释**」：不在 ⇒ 看 `unverified` 里有没有解释
+     （有 ⇒ ⚠️；⛔ 没有 ⇒ ❌）。⚠️ 它只管【在不在】，**不管里面写得对不对** ——
+     那个 `.toml` 的形状归 `agent_platform/scenarios/README.md`（一个机制只有一页拥有它）。
+     ⚠️⚠️ 没写那个字段 ⇒ **这一条不跑**（只打一行 ℹ️，⛔ 不进 `ok`）——
+     因为「查了、干净」和「没查」**必须分开**（[01-准则](../cmemory/01-准则与工作方式.md) §五 新认识②）
 
 ── 退出码（⚠️ 四个，别混 —— 见 [01-准则](../cmemory/01-准则与工作方式.md) 那三族）──
-  0 = 全过（J1–J7 都成立）
+  0 = 全过（J1–J9 都成立）
   1 = 有 ❌（硬错或**未决矛盾**）—— 那是"这份契约现在是坏的"
   2 = **没在干活**（输入不对：文件不存在 · 没给 `--wire` · PyYAML 装不上）
   3 = 有 ⚠️**未实测项** —— ⭐ **"判据还没成立"**，和 1 不是一回事
@@ -35,6 +41,7 @@
 import json
 import re
 import sys
+from pathlib import Path
 
 try:
     import yaml
@@ -227,6 +234,51 @@ def main():
     if not (raw.get("unverified") or []):
         ok.append(("J6 没有未实测项", "unverified 为空"))
 
+    # ── J9 ⭐「引用指得到实物」（`scenario.from`）──────────────────────
+    #    ⭐ 为什么要有它：`scenario.from` 与 `sim.mjcf` 都是【引用，⛔ 不复制】——
+    #       **它们的值不在本文件里**。⇒ 而"指得到实物吗"**以前一个字都没查**。
+    #       🧪 来由：`agent_platform` 2026-12-16 把那张工具表改成数据式（`scenarios/<名>.toml`）之后
+    #          指出「引用指得到实物没人查，而读消费者的正是本工程」⇒ 那条判据的天然落点在这儿。
+    #    ⭐ 它的**宽严**（同 `check-machine` 的 M3「缺的都要有解释」）：
+    #       引用的文件**不在** ⇒ ⚠️ **看 `unverified` 里有没有为它留一条解释**：
+    #         有 ⇒ `warn`（那一串本来就是"上真机之前要补的清单"）
+    #         ⛔ 没有 ⇒ `hard`（要么补文件，要么解释它 —— ⛔ 不许既不补也不说）
+    #    ⚠️⚠️ 盲区（如实写，⛔ 别把这个 ✅ 读成更多）：
+    #       · 它只管【在不在】，⛔ **不管里面写得对不对** —— 那个 toml 的**形状**归
+    #         `agent_platform/scenarios/README.md`，⛔ 不归本工程（一个机制只有一页拥有它）
+    #       · ⛔ **它不查"两边说的是不是同一件事"**（`body.yaml` 的工具表 ↔ 那个 toml 一不一致）——
+    #         ⭐ 那一条今天**不存在**。⇒ "J9 绿" ≠ "三边同源成立"
+    #       · `sim.mjcf` **不在这一条里**：它是**指到别人仓库去的绝对路径**（`~/…`），
+    #         语义与"相对 body.yaml 的引用"不同 ⇒ 强查它只会误报。⭐ 这条要单独立。
+    scen = raw.get("scenario") or {}
+    ref = scen.get("from") if isinstance(scen, dict) else None
+    if isinstance(ref, str) and ref.strip():
+        if ref.startswith("~") or ref.startswith("/"):
+            hard.append(("J9 引用指得到实物", f"⛔ `scenario.from` 用了绝对路径 `{ref}` —— "
+                                               "这一条按【相对 body.yaml 所在目录】解，绝对路径解不了"))
+        else:
+            target = Path(body_path).parent / ref
+            if target.exists():
+                ok.append(("J9 引用指得到实物", f"`scenario.from` = {ref} ✓ 在"))
+            else:
+                explained = any(ref in str(u) or "scenario.from" in str(u)
+                                for u in (raw.get("unverified") or []))
+                if explained:
+                    warn.append(("J9 引用指得到实物",
+                                 f"⚠️ `scenario.from` = {ref} **不在** —— ⭐ 但 `unverified` 里为它留了解释 ✓"))
+                else:
+                    hard.append(("J9 引用指得到实物",
+                                 f"⛔ `scenario.from` = {ref} **不在**，而 `unverified` 里也没解释 ⇒ "
+                                 "要么把那个文件写出来，要么在 `unverified` 里说清它为什么还没有"))
+    else:
+        # ⚠️⚠️ 没写这个字段 ⇒ ⛔ **既不进 `ok` 也不进 `warn`** ——
+        #    因为 ⭐ **"它查了、干净"和"它没查"必须分开**（[01-准则 §五](../../cmemory/01-准则与工作方式.md)
+        #    新认识②，上游 D-013 那个形状）。⛔ 塞进 `ok` 就等于**报了一个它没查的 ✅**。
+        #    ⇒ 只**说出来**（让人知道这条没跑），⛔ 不冒充结论。
+        print("  ℹ️ J9 引用指得到实物：`scenario.from` 没写 ⇒ ⭐ **这一条没跑**"
+              "（⛔ 别把这次「全过」读成「那个引用查过了」）")
+        print()
+
     # ── J7 和生成物对得上 ──────────────────────────────────────────
     if out_dir:
         try:
@@ -293,7 +345,10 @@ def report(hard, warn, ok):
         print(f"  ⚠️ 没有硬错，但有 {len(warn)} 项【还没实测】 ⇒ **判据还没成立**（退出码 3）")
         print("      ⭐ 这一串就是「上真机之前要补的清单」—— 它比一句「大概齐了」有用")
         sys.exit(EXIT_UNVERIFIED)
-    print("  ✅ 七条判据全过（没有硬错，也没有未实测项）")
+    print("  ✅ 所有跑了的判据全过（没有硬错，也没有未实测项）")
+    print("     ⚠️ 「跑了的」三个字要紧 —— J8（要 `--mjcf`）与 J9（要 `scenario.from`）"
+          "**条件不满足时不跑**，")
+    print("        而它们各自会打一行 ℹ️ 说出来。⭐ 这正是「查了、干净」与「没查」要分开那条。")
     sys.exit(EXIT_OK)
 
 

@@ -6,7 +6,7 @@
 #    （radxa_platform / agent_platform）；`check` 的形状也照抄 agent_platform 的：
 #    **一个目标一段，任何一个红了整体就红**（Makefile 的语义，不用自己写判据）。
 
-.PHONY: help check scripts docs refs quotes sil neg check-body body check-consumer clean
+.PHONY: help check scripts docs refs quotes sil neg check-body body check-consumer check-freshness clean
 
 # ⭐ S0 · 躯体契约：**形状住本工程 · 值住消费者**（见 bodies/README.md）。
 #    ⚠️ 这两个变量的默认值**只能是样例** —— 一旦写成某个真机的路径，本工程就被
@@ -33,6 +33,8 @@ help:  ## 显示所有命令
 	@echo "    make check-body  七条判据（名字逐字一致 · 契约自洽 · 无未决矛盾 · 无未实测项…）"
 	@echo "    make body        生成三边要用的静态产物（⛔ 判据不过就不生成）"
 	@echo "    make check-consumer  ⭐ 消费者判据（CONSUMER=<目录>）：只加了数据，还是又长了一套平台？"
+	@echo "    make check-freshness ⭐ 上游新鲜度（CONSUMER=<目录>）：台账那个 commit 落后多少？"
+	@echo "                          ⚠️ 退出码 3 = 「该看一眼」，⛔ 不是「坏了」—— 落后是常态"
 	@echo "  ─── 下面几条是 check 的拆件，平时不用单独敲 ───"
 	@echo "    make scripts  脚本语法（shell + python）"
 	@echo "    make docs     文档体检：索引 / 链接指向的文件真的存在吗"
@@ -80,16 +82,68 @@ check-consumer:  ## 消费者判据（CONSUMER=<消费者仓库目录> [MAXCHANG
 	@echo "== 消费者判据（CONSUMER=$(CONSUMER)）=="
 	@$(PY) -I tools/check-consumer.py "$(CONSUMER)" $(if $(MAXCHANGED),--max-changed-lines $(MAXCHANGED),)
 
+# ⭐ 上游新鲜度：台账里那个 `commit` 到现在落后多少 —— **只读上游，⛔ 一个字节都不改**。
+#    ⭐ 退出码 **3 = 「该看一眼」，⛔ 不是「坏了」**（同 `check-body` 那条：1 和 3 分开）。
+#    ⚠️ 所以 `make check-freshness` **不进 `make check`** ——
+#       它要指一个消费者，而且"落后"是**常态**，⛔ 不该让它把开工自检染红。
+#    ⚠️ 来源平台的目录默认按台账里的 `from` 推（`~/<from>`）；要指别处用 SRC=。
+SRC ?=
+check-freshness:  ## 上游新鲜度（CONSUMER=<消费者仓库目录> [SRC=<来源平台目录>]）
+	@$(PY) -I tools/check-freshness.py "$(CONSUMER)" $(if $(SRC),--source-root $(SRC),); \
+	 rc=$$?; \
+	 case $$rc in \
+	   0) : ;; \
+	   3) echo ""; echo "  ⭐ 判据的退出码是 **3**（该看一眼）—— ⚠️ 而 make 会把它压成 2（见下）";; \
+	   *) echo ""; echo "  ⛔ 判据的退出码是 **$$rc**";; \
+	 esac; \
+	 exit $$rc
+# ⚠️⚠️ **一条所有 `make check-*` 都适用的限制**（🧪 2026-12-16 量出来的）：
+#    **GNU make 一遇配方失败就返【2】** ⇒ 判据那套精心分的 **0/1/2/3 档，过 `make` 就全被压成 2**。
+#    🧪 实测：`check-body` 直接跑 = **1**，过 make = **2**；`check-freshness` 直接跑 = **3**，过 make = **2**。
+#    ⚠️ 而本工程整套判据文化正架在那套分档上：
+#       `check-body` 的 **3 = 「判据还没成立」**（≠ 坏了）· `check-freshness` 的 **3 = 「该看一眼」**（≠ 坏了）。
+#    ⭐ **所以：`make check-*` 只当【红/绿门】，要那个区分就【直接调脚本】**
+#       （每个工具的 docstring 里都写着直接调用的用法 ✓）。
+#    ⇒ 上面那段 `case` 就是最小缓解：**把真实退出码打在脸上**（⛔ 改不了 make 的返回值）。
+#    ⚠️ 这一条对上游那三个仓库同样成立（它们也用 make 包判据）—— ⭐ 值得回给他们。
+
 
 scripts:  ## 脚本语法（shell + python）—— ⚠️ 语法错要在跑之前拦住
 	@echo "== 脚本语法（shell + python）=="
-	@bad=0; for f in $$(git ls-files '*.sh'); do \
+	@bad=0; for f in $$(git ls-files --cached --others --exclude-standard '*.sh'); do \
 	   if head -1 "$$f" | grep -q '^#!.*bash'; then bash -n "$$f" || bad=1; else sh -n "$$f" || bad=1; fi; \
 	 done; \
 	 [ $$bad = 0 ] && echo "  ✅ shell 全部语法 OK" || { echo "  ⚠️ shell 有语法错误"; exit 1; }
-	@python3 -m py_compile $$(git ls-files '*.py'); rc=$$?; \
-	 find . -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null; \
-	 [ $$rc = 0 ] && echo "  ✅ python 语法 OK" || { echo "  ⚠️ python 有语法错误"; exit 1; }
+	@python3 -I -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read(), f) for f in sys.argv[1:]]" \
+	 $$(git ls-files --cached --others --exclude-standard '*.py') \
+	 && echo "  ✅ python 语法 OK" || { echo "  ⚠️ python 有语法错误"; exit 1; }
+#
+# ⚠️⚠️ **`--cached --others --exclude-standard` 不能省**（🧪 2026-12-16 实测）：
+#    ⭐ **本段**取文件走 `git ls-files` ⇒ 只写 `git ls-files '*.py'` 时，**未跟踪的文件是隐形的**。
+#    🧪 现场（就是本工程）：`tools/check-freshness.py` 刚写完、**还没 `git add`** ⇒
+#       `make check` 报「✅ python 语法 OK」，而那个文件里有一个**中文半角双引号**的语法错 ✗
+#       （作者因此**连踩四次**同一条 —— ⛔ 真因不是"忘"，是**判据没看见那个文件**）。
+#    ⚠️⚠️ **更正第一版的说法**：我原来写的是"**所有**判据都走 `git ls-files`" —— 🧪 **错**。
+#       `radxa_platform` 那边逐条量过（我们这边也量过，结论一致）：
+#         ⛔ **瞎的只有两条** —— **文档**（`check-docs.sh` 的 `git ls-files '*.md'`）与**本段**
+#         ✅ **看得见的** —— 引号（`os.walk`）· 分层/型号（`find`）· 可移植性（`grep -rn`）· 跨节指代（glob）
+#       ⇒ ⭐ **修法只要落在这两条上，⛔ 别按"所有判据"估工。**
+#    ⭐ 顺带：`.py` 从 `py_compile` 换成 **`ast.parse`** —— 后者**不往盘上写 `__pycache__`**
+#       （原来后面得跟一句 `find … rm -rf __pycache__` 收尾，现在不用了）。
+#    ⚠️ **但"进索引"只解决【仓库文件】那一半**：临时脚本（`/tmp`、`cache/_scratch/`）**两边都看不见** ——
+#       ⭐ 那一半只能靠纪律（引号层数 ≥2 就改走文件 · ⛔ 不用 `git commit -m`）见 `cmemory/01-准则` §四。
+#    🔁 这条**四个仓库都缺**（`radxa_platform` 收下了范围但这轮没动手；`agent_platform` 更宽 ——
+#       它**压根没有"脚本语法"这一段**）⇒ 已在第 2 轮回传单里提了。
+#
+# ⚠️ 另外两条（🧪 2026-12-16 逐个形状量过 · ⚠️ 都与我第一版的说法不同）：
+#  （a）**`.sh` 按 shebang 分支**，⛔ **不是"bash 专有语法一律拦得住"** —— 逐条量出来是两档：
+#       ⛔ 拦得住（dash 语法上就不成立）：数组 `arr=(1 2)` · `function f {}` · here-string `<<<`
+#       ✅ 拦不住（dash 把 `[[` / `((` **当普通命令名解析** ⇒ **运行时才炸**）：
+#          🧪 `[[ -n $X ]]` ⇒ `sh -n` 放行，真跑才报 `[[: not found`
+#      ⭐ 反引号：成对+里面带括号 ⇒ `sh -n` 拦；成对+普通命令名 ⇒ **两个都放行（对的）**；不成对 ⇒ 都拦
+#  （b）⛔ **"一律改成 `--others`"也不是正解** —— ⭐ **扫描面要按判据【问的问题】定**：
+#       `agent_platform` 的 `check-keys` 走 `git ls-files` **是设计如此**（它查的就是"被跟踪的凭据文件"，
+#       未跟踪的根本没进库、本来就不该报）⇒ ⭐ **有的判据【要】看得见未跟踪（语法），有的【只能】看已跟踪（密钥）。**
 
 # ⚠️ 三段文档体检的判据都写在各自的脚本里（含"为什么要有它"和本工程的改动）——
 #    ⛔ 别在这里复述一遍（一个机制只有一页拥有它）。
